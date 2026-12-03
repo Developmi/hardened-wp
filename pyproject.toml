@@ -1,6 +1,6 @@
 [project]
 name = "hardened-wp"
-version = "2.0.3"
+version = "2.0.4"
 description = "Production-ready WordPress Docker image - Bedrock + FrankenPHP + Acorn, rootless and lightweight"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -9,9 +9,9 @@ dependencies = []
 [dependency-groups]
 dev = [
     "mypy==1.15.0",
-    "ruff==0.9.10",
+    "ruff==0.17.6",
     "yamllint>=1.38.0",
-    "zizmor>=1.31.1",
+    "zizmor>=1.33.1",
 ]
 
 [tool.ruff]
