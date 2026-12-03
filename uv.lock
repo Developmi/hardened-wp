@@ -72,7 +72,7 @@ wheels = [
 
 [[package]]
 name = "hardened-wp"
-version = "2.0.4"
+version = "2.0.5"
 source = { virtual = "." }
 
 [package.dev-dependencies]

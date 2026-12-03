@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.5] - 2026-12-03
+
+### Changed
+
+- **PHP Runtime & Framework Dependencies (`composer.lock`)**: Upgraded `roots/acorn` (`v6.3.0` to `v6.4.0`), `vlucas/phpdotenv` (`v5.8.0` to `v5.8.1`), `illuminate/*` (`v13.36.0` to `v13.45.0`), and `guzzlehttp/guzzle` (`7.15.5` to `8.6.2`).
+- **Python Dev Tooling**: Upgraded `mypy` (`1.15.0` to `2.4.1`) in `pyproject.toml` and `uv.lock`.
+- **CI/CD Actions**: Updated `github/codeql-action/upload-sarif` commit SHA in `.github/workflows/build.yml`.
+
 ## [2.0.4] - 2026-12-02
 
 ### Security
@@ -113,7 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Operational Automation Scripts**: Initial developer and operational workflows (`scripts/1-setup-dev.sh`, `scripts/2-build-prod.sh`, `scripts/3-backup.sh`).
 - **Initial Repository Structure**: Workspace foundation established in personal repository (`miguel-devops/bedrock-ship`).
 
-[Unreleased]: https://github.com/Developmi/hardened-wp/compare/v2.0.4...HEAD
+[Unreleased]: https://github.com/Developmi/hardened-wp/compare/v2.0.5...HEAD
+[2.0.5]: https://github.com/Developmi/hardened-wp/compare/v2.0.4...v2.0.5
 [2.0.4]: https://github.com/Developmi/hardened-wp/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/Developmi/hardened-wp/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/Developmi/hardened-wp/compare/v2.0.1...v2.0.2
