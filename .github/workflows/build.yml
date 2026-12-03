@@ -1,0 +1,330 @@
+name: Build, Scan, Sign, and Push
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+env:
+  REGISTRY: ghcr.io
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Build and scan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare Caddyfile
+        run: test -f Caddyfile || cp Caddyfile.example Caddyfile
+
+      - name: Install verified toolchain
+        run: make tools
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Compute lowercase image name
+        id: image
+        run: |
+          REPO="${GITHUB_REPOSITORY,,}"
+          echo "name=${REGISTRY}/${REPO}" >> "$GITHUB_OUTPUT"
+
+      - name: Build amd64 image for local scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          platforms: linux/amd64
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}-scan-amd64
+
+      - name: Build arm64 image for local scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          platforms: linux/arm64
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}-scan-arm64
+
+      - name: Run Trivy repo, config, and base image gates
+        env:
+          SARIF: "1"
+        run: make check-exceptions scan-fs scan-config scan-base
+
+      - name: Scan local amd64 image (gate + SARIF)
+        env:
+          SARIF: "1"
+          IMAGE: ${{ steps.image.outputs.name }}:${{ github.sha }}-scan-amd64
+          PLATFORM: linux/amd64
+        run: make scan-image
+
+      - name: Scan local arm64 image (gate + SARIF)
+        env:
+          SARIF: "1"
+          IMAGE: ${{ steps.image.outputs.name }}:${{ github.sha }}-scan-arm64
+          PLATFORM: linux/arm64
+        run: make scan-image
+
+      - name: Upload Trivy SARIF artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-sarif-scan
+          path: sarif/*.sarif
+          retention-days: 7
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish multi-arch image
+    needs: [scan]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare Caddyfile
+        run: test -f Caddyfile || cp Caddyfile.example Caddyfile
+
+      - name: Install verified toolchain
+        run: make tools
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute lowercase image name
+        id: image
+        run: |
+          REPO="${GITHUB_REPOSITORY,,}"
+          echo "name=${REGISTRY}/${REPO}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=tag
+
+      - name: Build and push multi-arch by digest only (no tags)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ steps.image.outputs.name }},push=true,push-by-digest=true,name-canonical=true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Gate pushed digest (amd64)
+        env:
+          SARIF: "1"
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
+          PLATFORM: linux/amd64
+        run: make scan-image
+
+      - name: Gate pushed digest (arm64)
+        env:
+          SARIF: "1"
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
+          PLATFORM: linux/arm64
+        run: make scan-image
+
+      - name: Upload pushed digest SARIF artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-sarif-publish
+          path: sarif/*.sarif
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Generate CycloneDX SBOM from pushed digest
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: tools/bin/syft "${IMAGE}@${DIGEST}" -o cyclonedx-json=sbom.cdx.json
+
+      - name: Sign digest (keyless OIDC)
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: tools/bin/cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Attest CycloneDX SBOM on digest
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          tools/bin/cosign attest --yes \
+            --type cyclonedx \
+            --predicate sbom.cdx.json \
+            "${IMAGE}@${DIGEST}"
+
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Verify digest signature and attestations
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          IDENTITY="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build.yml@${GITHUB_REF}"
+          ISSUER="https://token.actions.githubusercontent.com"
+          tools/bin/cosign verify \
+            --certificate-identity "${IDENTITY}" \
+            --certificate-oidc-issuer "${ISSUER}" \
+            "${IMAGE}@${DIGEST}" > /dev/null
+          tools/bin/cosign verify-attestation --type cyclonedx \
+            --certificate-identity "${IDENTITY}" \
+            --certificate-oidc-issuer "${ISSUER}" \
+            "${IMAGE}@${DIGEST}" > /dev/null
+          tools/bin/cosign verify-attestation --type slsaprovenance1 \
+            --certificate-identity "${IDENTITY}" \
+            --certificate-oidc-issuer "${ISSUER}" \
+            "${IMAGE}@${DIGEST}" > /dev/null
+
+      - name: Create tags on verified digest
+        id: tag
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r tag; do
+            [ -n "${tag}" ] && args+=(-t "${tag}")
+          done <<< "${TAGS}"
+          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
+
+      - name: Verify tagged references
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          IDENTITY="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build.yml@${GITHUB_REF}"
+          ISSUER="https://token.actions.githubusercontent.com"
+          while IFS= read -r tag; do
+            [ -z "${tag}" ] && continue
+            tools/bin/cosign verify \
+              --certificate-identity "${IDENTITY}" \
+              --certificate-oidc-issuer "${ISSUER}" \
+              "${tag}" > /dev/null
+          done <<< "${TAGS}"
+
+      - name: Roll back untagged digest on pre-tag failure
+        if: (failure() || cancelled()) && steps.push.outcome == 'success' && steps.tag.outcome == 'skipped'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE_VERSION_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          if [ -z "${PACKAGE_VERSION_DIGEST}" ]; then
+            echo "::error::Rollback failed: PACKAGE_VERSION_DIGEST is empty." >&2
+            exit 1
+          fi
+          IMAGE="${GITHUB_REPOSITORY#*/}"
+          IMAGE="${IMAGE,,}"
+          BASE="/orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${IMAGE}/versions"
+          VERSION_ID="$(gh api --paginate "${BASE}" \
+            --jq ".[] | select(.name == \"${PACKAGE_VERSION_DIGEST}\") | .id" | head -n1)"
+          if [ -n "${VERSION_ID}" ]; then
+            gh api -X DELETE "${BASE}/${VERSION_ID}"
+            echo "Rolled back untagged digest ${VERSION_ID} (${PACKAGE_VERSION_DIGEST})."
+          else
+            echo "::error::Target digest ${PACKAGE_VERSION_DIGEST} not resolved in registry." >&2
+            exit 1
+          fi
+
+  sarif:
+    name: Upload Trivy SARIF
+    needs: [scan, publish]
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Download scan SARIF artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trivy-sarif-scan
+          path: sarif-scan
+
+      - name: Download publish SARIF artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trivy-sarif-publish
+          path: sarif-publish
+
+      - name: Upload scan-fs SARIF
+        if: always() && hashFiles('sarif-scan/scan-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        with:
+          sarif_file: sarif-scan/scan-fs.sarif
+          category: trivy-scan-fs
+
+      - name: Upload scan-config SARIF
+        if: always() && hashFiles('sarif-scan/scan-config.sarif') != ''
+        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        with:
+          sarif_file: sarif-scan/scan-config.sarif
+          category: trivy-scan-config
+
+      - name: Upload scan-image amd64 SARIF
+        if: always() && hashFiles('sarif-publish/scan-image-linux-amd64.sarif') != ''
+        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        with:
+          sarif_file: sarif-publish/scan-image-linux-amd64.sarif
+          category: trivy-scan-image-linux-amd64
+
+      - name: Upload scan-image arm64 SARIF
+        if: always() && hashFiles('sarif-publish/scan-image-linux-arm64.sarif') != ''
+        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        with:
+          sarif_file: sarif-publish/scan-image-linux-arm64.sarif
+          category: trivy-scan-image-linux-arm64
