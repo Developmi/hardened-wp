@@ -1,7 +1,9 @@
 # Environment
 .env
 .env.*
+*.env
 !.env.example
+!*.env.example
 
 # Composer (PHP)
 vendor/
@@ -82,16 +84,36 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# Development standalone binaries (managed by tools/install.sh)
+# Development standalone binaries & scan artifacts
 tools/bin/
+tools/bin/*
+.tools/
+sarif/
+
+# IaC / Terraform / OpenTofu & SOPS plaintext
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+*.tfvars
+*.tfvars.json
+!*.enc.tfvars
+!*.enc.tfvars.json
+*.sops.*.plaintext
 
 # AI / Autonomous Agent & Architecture artifacts
 .engram/
+.codegraph/
+.direnv/
+.cache/
+graphify-out/
 openspec/
+audit/
 sdd/
 odd/
 rdd/
 atl/
+.atl/
 .agent/
 .claude/
 .gemini/

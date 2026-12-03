@@ -1,267 +1,390 @@
-include tools/versions.mk
+# ==============================================================================
+# Hardened WP (Developmi) - Canonical Makefile
+# Contract: make-toolchain-contract.md. Owner: pipeline-engineer.
+# ==============================================================================
 
-TOOLS := tools/bin
-UV    := uv run
+-include tools/versions.mk
+.EXPORT_ALL_VARIABLES:
 
-.DEFAULT_GOAL := help
+SHELL       := /usr/bin/env bash
+.SHELLFLAGS := -eu -o pipefail -c
+TOOLS       := tools/bin
 
-# ANSI colors for styling
-BOLD   := \033[1m
-CYAN   := \033[36m
-GREEN  := \033[32m
-YELLOW := \033[33m
-BLUE   := \033[34m
-RED    := \033[31m
-RESET  := \033[0m
+# Zero trust: remove ambient TRIVY_*/COSIGN_*/SYFT_*/SOPS_* variables.
+AMBIENT_TOOL_VARS := $(filter TRIVY_% COSIGN_% SYFT_% SOPS_%,$(.VARIABLES))
+unexport $(AMBIENT_TOOL_VARS)
+CLEAN_ENV := env $(foreach v,$(AMBIENT_TOOL_VARS),-u $(v))
+AMBIENT_SET := $(strip $(foreach v,$(AMBIENT_TOOL_VARS),$(if $(filter environment%,$(origin $(v))),$(v))))
+
+# --- Project variables --------------------------------------------------------
+IMAGE_NAME ?= developmi/hardened-wp
+IMAGE      ?=
+PLATFORM   ?=
+VEX_FILE   ?= openvex.json
+SARIF_DIR  ?= sarif
+SARIF      ?=
+APP_PORT   ?= 8080
 
 DOCKER_UID   := $(shell id -u):$(shell id -g)
 COMPOSER_RUN := docker run --rm -u $(DOCKER_UID) -v $$(pwd):/app -w /app composer:$(COMPOSER_VERSION)@$(COMPOSER_DIGEST)
 
-IMAGE_NAME   ?= developmi/hardened-wp
-APP_PORT     ?= 8080
+# --- Trivy common flags -------------------------------------------------------
+VEX_FLAG    = $(if $(wildcard $(VEX_FILE)),--vex $(VEX_FILE))
+IGNORE_FLAG = $(if $(wildcard .trivyignore.yaml),--ignorefile .trivyignore.yaml)
+GATE_FLAGS  = --severity HIGH,CRITICAL --exit-code 1 --skip-version-check $(IGNORE_FLAG)
 
-.PHONY: help
-help:
-	@printf "\n$(BOLD)Hardened WP (Developmi) - Developer Workflows$(RESET)\n"
-	@printf "$(BOLD)=============================================$(RESET)\n\n"
-	@printf "$(CYAN)$(BOLD)Setup & Environment$(RESET)\n"
-	@printf "  $(GREEN)tools$(RESET)          Verify and provision development standalone binaries (tools/bin)\n"
-	@printf "  $(GREEN)reinstall$(RESET)      Force reinstall development binaries\n"
-	@printf "  $(GREEN)doctor$(RESET)         Verify development prerequisites, tools, and environment\n"
-	@printf "  $(GREEN)build$(RESET)          Build local container image ($(IMAGE_NAME):local)\n"
-	@printf "\n$(CYAN)$(BOLD)Runtime & Stack$(RESET)\n"
-	@printf "  $(GREEN)dev$(RESET)            Start stack in background (docker compose up -d)\n"
-	@printf "  $(GREEN)down$(RESET)           Stop stack containers\n"
-	@printf "  $(GREEN)down-v$(RESET)         Stop stack and remove volumes (wipes DB & uploads)\n"
-	@printf "  $(GREEN)restart$(RESET)        Restart stack containers\n"
-	@printf "  $(GREEN)ps$(RESET)             List running stack containers\n"
-	@printf "  $(GREEN)logs$(RESET)           Follow logs from all services\n"
-	@printf "  $(GREEN)logs-app$(RESET)       Follow application container logs\n"
-	@printf "  $(GREEN)logs-db$(RESET)        Follow MariaDB container logs\n"
-	@printf "\n$(CYAN)$(BOLD)Quality & Testing$(RESET)\n"
-	@printf "  $(GREEN)lint$(RESET)           Run all linters (Pint, Composer, ShellCheck, actionlint, hadolint, yamllint, zizmor)\n"
-	@printf "  $(GREEN)lint-php$(RESET)       Check PHP code style with Laravel Pint\n"
-	@printf "  $(GREEN)lint-composer$(RESET)  Validate composer.json and composer.lock in strict mode\n"
-	@printf "  $(GREEN)lint-shell$(RESET)     Lint shell scripts with standalone shellcheck\n"
-	@printf "  $(GREEN)lint-actions$(RESET)   Lint GitHub Actions workflows with standalone actionlint\n"
-	@printf "  $(GREEN)lint-docker$(RESET)    Lint Dockerfile with standalone hadolint\n"
-	@printf "  $(GREEN)lint-yaml$(RESET)      Lint YAML definitions with yamllint\n"
-	@printf "  $(GREEN)lint-security$(RESET)  Audit GitHub Actions security with zizmor\n"
-	@printf "  $(GREEN)format$(RESET)         Auto-format PHP codebase with Laravel Pint\n"
-	@printf "  $(GREEN)audit$(RESET)          Audit Composer dependencies for known vulnerabilities\n"
-	@printf "  $(GREEN)test$(RESET)           Run security test suite (intelligent ephemeral lifecycle)\n"
-	@printf "  $(GREEN)test-security$(RESET)  Run standalone Trivy security scan against $(IMAGE_NAME):local\n"
-	@printf "  $(GREEN)release-ready$(RESET)  Run full preflight verification gate (lint, audit, build, scan, test)\n"
-	@printf "\n$(CYAN)$(BOLD)Utilities$(RESET)\n"
-	@printf "  $(GREEN)cli$(RESET)            Open interactive shell inside application container as www-data\n"
-	@printf "  $(GREEN)wp$(RESET)             Run WP-CLI command (e.g. make wp CMD=\"core version\")\n"
-	@printf "  $(GREEN)backup$(RESET)         Run automated database and uploads backup with SHA-256 manifest\n"
-	@printf "\n"
+# --- Evidence (fail closed) ---------------------------------------------------
+EVID_SH = inrepo() { git rev-parse --is-inside-work-tree >/dev/null 2>&1; }; \
+  inrepo || { echo "FAIL: not inside a git work tree, or git refuses it (safe.directory?): tracked-file evidence is unavailable" >&2; exit 1; }; \
+  files() { [ -n "$$*" ] || { echo "FAIL: empty EVIDENCE list (tools/versions.mk missing or incomplete)" >&2; return 1; }; \
+    git ls-files -- "$$@" || { echo "FAIL: git ls-files failed" >&2; return 1; }; }; \
+  has() { local o; o=$$(files "$$@") || exit 1; [ -n "$$o" ]; };
+HASH_SH = sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$$1" | awk '{print $$1}'; \
+  else shasum -a 256 "$$1" | awk '{print $$1}'; fi; };
+SARIF_OUT = $(if $(SARIF),--format sarif --output $(SARIF_DIR)/$(1).sarif,--format table)
 
-.PHONY: tools
-tools:
-	@ACTIONLINT_VERSION=$(ACTIONLINT_VERSION) \
-	ACTIONLINT_SHA256_LINUX_AMD64=$(ACTIONLINT_SHA256_LINUX_AMD64) \
-	ACTIONLINT_SHA256_LINUX_ARM64=$(ACTIONLINT_SHA256_LINUX_ARM64) \
-	ACTIONLINT_SHA256_DARWIN_AMD64=$(ACTIONLINT_SHA256_DARWIN_AMD64) \
-	ACTIONLINT_SHA256_DARWIN_ARM64=$(ACTIONLINT_SHA256_DARWIN_ARM64) \
-	HADOLINT_VERSION=$(HADOLINT_VERSION) \
-	HADOLINT_SHA256_LINUX_AMD64=$(HADOLINT_SHA256_LINUX_AMD64) \
-	HADOLINT_SHA256_LINUX_ARM64=$(HADOLINT_SHA256_LINUX_ARM64) \
-	HADOLINT_SHA256_DARWIN_AMD64=$(HADOLINT_SHA256_DARWIN_AMD64) \
-	HADOLINT_SHA256_DARWIN_ARM64=$(HADOLINT_SHA256_DARWIN_ARM64) \
-	SHELLCHECK_VERSION=$(SHELLCHECK_VERSION) \
-	SHELLCHECK_SHA256_LINUX_AMD64=$(SHELLCHECK_SHA256_LINUX_AMD64) \
-	SHELLCHECK_SHA256_LINUX_ARM64=$(SHELLCHECK_SHA256_LINUX_ARM64) \
-	SHELLCHECK_SHA256_DARWIN_AMD64=$(SHELLCHECK_SHA256_DARWIN_AMD64) \
-	SHELLCHECK_SHA256_DARWIN_ARM64=$(SHELLCHECK_SHA256_DARWIN_ARM64) \
-	TRIVY_VERSION=$(TRIVY_VERSION) \
-	TRIVY_SHA256_LINUX_AMD64=$(TRIVY_SHA256_LINUX_AMD64) \
-	TRIVY_SHA256_LINUX_ARM64=$(TRIVY_SHA256_LINUX_ARM64) \
-	TRIVY_SHA256_DARWIN_AMD64=$(TRIVY_SHA256_DARWIN_AMD64) \
-	TRIVY_SHA256_DARWIN_ARM64=$(TRIVY_SHA256_DARWIN_ARM64) \
+.DEFAULT_GOAL := help
+
+.PHONY: help tools reinstall doctor tools-outdated \
+  lint lint-php lint-composer lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
+  format audit test test-security scan-fs scan-config scan-base scan-image \
+  check check-encrypted check-exceptions check-dockerignore release-ready \
+  build dev down down-v restart logs logs-app logs-db ps cli wp backup
+
+help: ## Show available targets
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+# --- Setup --------------------------------------------------------------------
+tools: ## Install pinned, checksum-verified binaries into tools/bin
 	./tools/install.sh
 
-.PHONY: reinstall
-reinstall:
-	@REINSTALL=1 $(MAKE) tools
+reinstall: ## Force a clean re-download and re-verification of every binary
+	REINSTALL=1 ./tools/install.sh
 
-.PHONY: doctor
-doctor: tools
-	@printf "\n$(BOLD)Hardened WP Environment Doctor$(RESET)\n"
-	@printf "$(BOLD)==============================$(RESET)\n"
-	@if command -v docker >/dev/null 2>&1; then \
-		printf "%-20s $(GREEN)✓ installed ($$(docker version --format '{{.Client.Version}}'))$(RESET)\n" "Docker"; \
-	else \
-		printf "%-20s $(RED)✗ not installed$(RESET)\n" "Docker"; \
-	fi
-	@if docker compose version >/dev/null 2>&1; then \
-		printf "%-20s $(GREEN)✓ installed ($$(docker compose version --short))$(RESET)\n" "Docker Compose"; \
-	else \
-		printf "%-20s $(RED)✗ not installed$(RESET)\n" "Docker Compose"; \
-	fi
-	@if command -v git >/dev/null 2>&1; then \
-		printf "%-20s $(GREEN)✓ installed ($$(git --version | awk '{print $$3}'))$(RESET)\n" "Git"; \
-	else \
-		printf "%-20s $(RED)✗ not installed$(RESET)\n" "Git"; \
-	fi
-	@if command -v uv >/dev/null 2>&1; then \
-		printf "%-20s $(GREEN)✓ installed ($$(uv --version | awk '{print $$2}'))$(RESET)\n" "uv"; \
-	else \
-		printf "%-20s $(YELLOW)⚠ not installed$(RESET)\n" "uv"; \
-	fi
-	@if [ -f .env ]; then \
-		printf "%-20s $(GREEN)✓ found$(RESET)\n" ".env file"; \
-	else \
-		printf "%-20s $(YELLOW)⚠ not found (copy .env.example to .env)$(RESET)\n" ".env file"; \
-	fi
-	@if [ -f Caddyfile ]; then \
-		printf "%-20s $(GREEN)✓ found$(RESET)\n" "Caddyfile"; \
-	else \
-		printf "%-20s $(YELLOW)⚠ not found (copy Caddyfile.example to Caddyfile)$(RESET)\n" "Caddyfile"; \
-	fi
-	@printf "\n$(CYAN)$(BOLD)Verified Standalone Tooling$(RESET)\n"
-	@printf "%-20s %s\n" "actionlint" "$$($(TOOLS)/actionlint -version 2>/dev/null | head -1)"
-	@printf "%-20s %s\n" "hadolint" "$$($(TOOLS)/hadolint --version 2>/dev/null | awk '{print $$NF}')"
-	@printf "%-20s %s\n" "shellcheck" "$$($(TOOLS)/shellcheck --version 2>/dev/null | grep version: | awk '{print $$2}')"
-	@printf "%-20s %s\n" "trivy" "$$($(TOOLS)/trivy --version 2>/dev/null | head -1 | awk '{print $$2}')"
-	@printf "%-20s %s\n" "yamllint" "$$($(UV) yamllint --version 2>/dev/null | awk '{print $$2}')"
-	@printf "%-20s %s\n" "zizmor" "$$($(UV) zizmor --version 2>/dev/null | awk '{print $$2}')"
-	@printf "\n"
+DOCTOR_ALWAYS = trivy|$(TRIVY_VERSION)|--version cosign|$(COSIGN_VERSION)|version,--json \
+  syft|$(SYFT_VERSION)|--version rekor-cli|$(REKOR_VERSION)|version,--json vexctl|$(VEXCTL_VERSION)|version,--json \
+  jq|$(JQ_VERSION)|--version yq|$(YQ_VERSION)|--version shellcheck|$(SHELLCHECK_VERSION)|--version
+DOCTOR_WORKFLOWS = actionlint|$(ACTIONLINT_VERSION)|--version zizmor|$(ZIZMOR_VERSION)|--version
+DOCTOR_DOCKER = hadolint|$(HADOLINT_VERSION)|--version
+DOCTOR_SOPS   = sops|$(SOPS_VERSION)|--version age|$(AGE_VERSION)|--version
+DOCTOR_UV     = uv|$(UV_VERSION)|--version
+DOCTOR_TF     = tofu|$(TOFU_VERSION)|version tflint|$(TFLINT_VERSION)|--version
+DOCTOR_GO     = golangci-lint|$(GOLANGCI_VERSION)|--version govulncheck|$(GOVULNCHECK_VERSION)|-version
+DOCTOR_WAF    = go-ftw|$(GOFTW_VERSION)|--version
 
-.PHONY: build
-build:
+doctor: ## Fail on a missing tool, wrong version, symlink, tampered binary, or no git evidence
+	@$(if $(AMBIENT_SET),echo "WARN: ambient $(AMBIENT_SET) ignored: tool env vars cannot change gate behaviour",true)
+	@uname -sm
+	@links=$$(find $(TOOLS) -mindepth 1 -maxdepth 1 -type l 2>/dev/null || true); \
+	if [ -n "$$links" ]; then \
+	  echo "HIGH: host-dependent symlinks in $(TOOLS) (delete them and run make tools):"; \
+	  for l in $$links; do echo "  $$l -> $$(readlink $$l)"; done; exit 1; \
+	fi
+	@$(EVID_SH) $(HASH_SH) \
+	specs="$(DOCTOR_ALWAYS)"; rc=0; \
+	has $(EVIDENCE_WORKFLOWS) && specs="$$specs $(DOCTOR_WORKFLOWS)"; \
+	has $(EVIDENCE_DOCKERFILE) && specs="$$specs $(DOCTOR_DOCKER)"; \
+	has $(EVIDENCE_SOPS) && specs="$$specs $(DOCTOR_SOPS)"; \
+	{ has $(EVIDENCE_PY) || has $(EVIDENCE_ANSIBLE); } && specs="$$specs $(DOCTOR_UV)"; \
+	has $(EVIDENCE_TF) && specs="$$specs $(DOCTOR_TF)"; \
+	has $(EVIDENCE_GO) && { specs="$$specs $(DOCTOR_GO)"; \
+	  min="$(GO_MIN_BOOTSTRAP)"; hv=$$(go env GOVERSION 2>/dev/null | sed 's/^go//; s/[^0-9.].*//'); \
+	  if [ -z "$$min" ]; then printf '%-12s FAIL: no GO_MIN_BOOTSTRAP in tools/versions.mk\n' go-host; rc=1; \
+	  elif [ -z "$$hv" ]; then printf '%-12s FAIL: host go not found (bootstrap >= %s)\n' go-host "$$min"; rc=1; \
+	  elif [ "$$(printf '%s\n%s\n' "$$min" "$$hv" | sort -V | head -1)" = "$$min" ]; then \
+	    printf '%-12s ok   go %s (bootstrap >= %s)\n' go-host "$$hv" "$$min"; \
+	  else printf '%-12s FAIL: host go %s < bootstrap %s\n' go-host "$$hv" "$$min"; rc=1; fi; }; \
+	has $(EVIDENCE_WAF) && specs="$$specs $(DOCTOR_WAF)"; \
+	for spec in $$specs; do \
+	  IFS='|' read -r t want cmd <<<"$$spec"; want=$${want#v}; cmd=$${cmd//,/ }; \
+	  if [ -z "$$want" ]; then printf '%-12s FAIL: no pin in tools/versions.mk\n' $$t; rc=1; continue; fi; \
+	  if [ ! -x $(TOOLS)/$$t ]; then printf '%-12s FAIL: missing (run make tools)\n' $$t; rc=1; continue; fi; \
+	  stamp=$(TOOLS)/.$$t.version; \
+	  if [ ! -f "$$stamp" ]; then printf '%-12s FAIL: no stamp %s (run make reinstall)\n' $$t "$$stamp"; rc=1; continue; fi; \
+	  sv=$$(sed -n 1p "$$stamp"); \
+	  if [ "$${sv#v}" != "$$want" ]; then printf '%-12s FAIL: stamp says %s, pin %s (run make tools)\n' $$t "$$sv" $$want; rc=1; continue; fi; \
+	  if ! grep -Eq "^[0-9a-f]{64}[[:space:]]+$$t$$" "$$stamp"; then printf '%-12s FAIL: stamp has no sha256 for the binary (run make reinstall)\n' $$t; rc=1; continue; fi; \
+	  hbad=""; \
+	  while read -r h b; do \
+	    case "$$b" in ""|*/*|.*) hbad="$$hbad bad-stamp-entry"; continue;; esac; \
+	    if [ ! -f "$(TOOLS)/$$b" ] || [ -L "$(TOOLS)/$$b" ]; then hbad="$$hbad $$b(missing)"; continue; fi; \
+	    [ "$$(sha_of "$(TOOLS)/$$b")" = "$$h" ] || hbad="$$hbad $$b"; \
+	  done < <(tail -n +2 "$$stamp"); \
+	  if [ -n "$$hbad" ]; then printf '%-12s FAIL: sha256 mismatch against its stamp:%s (tampered or corrupt; run make reinstall)\n' $$t "$$hbad"; rc=1; continue; fi; \
+	  trc=0; got=$$($(TOOLS)/$$t $$cmd 2>&1) || trc=$$?; \
+	  got=$$(printf '%s\n' "$$got" | sed -n '1,5p' | tr '\n' ' '); \
+	  if [ "$$trc" -ne 0 ]; then printf '%-12s FAIL: "%s" exited %s: %s\n' $$t "$$cmd" "$$trc" "$$(printf '%s' "$$got" | cut -c1-80)"; rc=1; continue; fi; \
+	  pat=$$(printf '%s' "$$want" | sed 's/\./\\./g'); \
+	  if printf '%s' "$$got" | grep -Eq "(^|[^0-9.])$$pat([^0-9]|$$)"; then \
+	    printf '%-12s ok   %s (pin %s, sha256 ok)\n' $$t "$$(printf '%s' "$$got" | cut -c1-60)" $$want; \
+	  else \
+	    printf '%-12s FAIL: pin %s, installed: %s (run make tools)\n' $$t $$want "$$(printf '%s' "$$got" | cut -c1-60)"; rc=1; \
+	  fi; \
+	done; exit $$rc
+
+tools-outdated: ## Report pins in tools/versions.mk older than the latest upstream release
+	@for pair in ACTIONLINT=rhysd/actionlint HADOLINT=hadolint/hadolint TRIVY=aquasecurity/trivy \
+	  ZIZMOR=zizmorcore/zizmor COSIGN=sigstore/cosign SYFT=anchore/syft REKOR=sigstore/rekor \
+	  VEXCTL=openvex/vexctl JQ=jqlang/jq YQ=mikefarah/yq SHELLCHECK=koalaman/shellcheck \
+	  SOPS=getsops/sops AGE=FiloSottile/age UV=astral-sh/uv TOFU=opentofu/opentofu \
+	  TFLINT=terraform-linters/tflint GOLANGCI=golangci/golangci-lint GOFTW=coreruleset/go-ftw; do \
+	  name=$${pair%%=*}; repo=$${pair#*=}; \
+	  pinned=$$(sed -n "s/^$${name}_VERSION[[:space:]]*:=[[:space:]]*v\{0,1\}\([^[:space:]]*\).*/\1/p" tools/versions.mk); \
+	  [ -n "$$pinned" ] || continue; \
+	  latest=$$(curl -fsSL "https://api.github.com/repos/$$repo/releases/latest" | grep -m1 '"tag_name"' | cut -d'"' -f4 | sed 's/^jq-//; s/^v//'); \
+	  if [ "$$pinned" = "$$latest" ]; then printf 'ok        %-10s %s\n' $$name $$pinned; \
+	  else printf 'OUTDATED  %-10s pinned %s, latest %s\n' $$name $$pinned "$${latest:-unknown}"; fi; \
+	done
+
+# --- Lint ---------------------------------------------------------------------
+lint: lint-php lint-composer lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore ## Run all linters
+
+lint-php: ## Check PHP code style with Laravel Pint
+	@if [ ! -x vendor/bin/pint ]; then \
+		$(COMPOSER_RUN) composer install --prefer-dist --no-progress --no-interaction --no-scripts; \
+	fi
+	@$(COMPOSER_RUN) vendor/bin/pint --test
+
+lint-composer: ## Validate composer.json and composer.lock in strict mode
+	@$(COMPOSER_RUN) composer validate --strict --check-lock --no-check-all
+
+lint-actions: ## Lint GitHub Actions workflows with pinned actionlint
+	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
+	$(TOOLS)/actionlint
+
+lint-security: ## Audit GitHub Actions workflows with pinned zizmor
+	@$(EVID_SH) if has $(EVIDENCE_WORKFLOWS); then $(TOOLS)/zizmor .github/workflows; \
+	else echo "lint-security: no tracked workflow, skipped"; fi
+
+lint-shell: ## Lint tracked shell scripts with pinned shellcheck
+	@$(EVID_SH) list=$$(files $(EVIDENCE_SHELL)) || exit 1; list=$$(printf '%s\n' "$$list" | sort -u | sed '/^$$/d'); \
+	if [ -z "$$list" ]; then echo "lint-shell: no tracked shell script, skipped"; exit 0; fi; \
+	printf '%s\n' "$$list" | xargs $(TOOLS)/shellcheck -e SC2034,SC2317
+
+lint-docker: ## Lint tracked Dockerfiles with pinned hadolint
+	@$(EVID_SH) list=$$(files $(EVIDENCE_DOCKERFILE)) || exit 1; \
+	if [ -z "$$list" ]; then echo "lint-docker: no tracked Dockerfile, skipped"; exit 0; fi; \
+	printf '%s\n' "$$list" | xargs $(TOOLS)/hadolint --ignore DL3025 --failure-threshold warning
+
+lint-yaml: ## Lint tracked YAML with yamllint (uv run --locked)
+	@$(EVID_SH) if ! { has $(EVIDENCE_PY) || has $(EVIDENCE_ANSIBLE); }; then echo "lint-yaml: no Python/Ansible evidence, skipped"; exit 0; fi; \
+	list=$$(files '*.yml' '*.yaml' | while IFS= read -r f; do [ -f "$$f" ] && printf '%s\n' "$$f"; done) || exit 1; \
+	if [ -z "$$list" ]; then echo "lint-yaml: no tracked YAML file, skipped"; exit 0; fi; \
+	[ -f pyproject.toml ] && [ -f uv.lock ] || { echo "FAIL: yamllint must be a locked dev dependency"; exit 1; }; \
+	[ -x $(TOOLS)/uv ] || { echo "FAIL: $(TOOLS)/uv missing (run make tools)"; exit 1; }; \
+	printf '%s\n' "$$list" | xargs $(TOOLS)/uv run --locked python -m yamllint --format parsable
+
+lint-ansible: ## Lint Ansible content with ansible-lint (skipped without Ansible evidence)
+	@$(EVID_SH) if ! has $(EVIDENCE_ANSIBLE); then echo "lint-ansible: no Ansible evidence, skipped"; exit 0; fi; \
+	[ -f pyproject.toml ] && [ -f uv.lock ] || { echo "FAIL: ansible-lint must be a locked dev dependency"; exit 1; }; \
+	[ -x $(TOOLS)/uv ] || { echo "FAIL: $(TOOLS)/uv missing (run make tools)"; exit 1; }; \
+	$(TOOLS)/uv run --locked python -m ansiblelint
+
+format: ## Auto-format PHP codebase with Laravel Pint
+	@$(COMPOSER_RUN) vendor/bin/pint
+
+audit: ## Audit Composer dependencies for vulnerabilities
+	@$(COMPOSER_RUN) composer audit
+
+# --- Test & Verification Gates ------------------------------------------------
+test: ## Run runtime security test suite (ephemeral stack)
+	@bash scripts/4-test-security.sh
+
+check: lint test ## Pre-push gate: lint, tests, and docker context hygiene
+
+release-ready: doctor check audit test-security ## Pre-release gate: doctor, check, composer audit, and Trivy layers
+
+define CHECK_DOCKERIGNORE_AWK
+function rx(p,   i, c, r, n) {
+  r = "^"; n = length(p)
+  for (i = 1; i <= n; i++) {
+    c = substr(p, i, 1)
+    if (c == "*") {
+      if (substr(p, i, 2) == "**") {
+        if (substr(p, i+2, 1) == "/") { r = r "(.*/)?"; i += 2 } else { r = r ".*"; i += 1 }
+      } else r = r "[^/]*"
+    } else if (c == "?") r = r "[^/]"
+    else if (index("\\.+(){}|^$$", c)) r = r "\\" c
+    else r = r c
+  }
+  return r "$$"
+}
+function excluded(f,   k, m, parts, np, j, pre, ex) {
+  ex = 0
+  np = split(f, parts, "/")
+  for (k = 1; k <= n; k++) {
+    m = 0; pre = ""
+    for (j = 1; j <= np; j++) { pre = (j == 1 ? "" : pre "/") parts[j]; if (pre ~ re[k]) { m = 1; break } }
+    if (m) ex = !neg[k]
+  }
+  return ex
+}
+FILENAME == ARGV[1] {
+  sub(/[ \t\r]+$$/, "")
+  if ($$0 == "" || $$0 ~ /^#/) next
+  n++; neg[n] = 0
+  if (substr($$0, 1, 1) == "!") { neg[n] = 1; $$0 = substr($$0, 2) }
+  sub(/^\.?\//, "", $$0); sub(/\/+$$/, "", $$0)
+  re[n] = rx($$0); next
+}
+{
+  f = $$0; b = f; sub(/.*\//, "", b)
+  secret = (b ~ /^\.env/ || b ~ /\.env$$/) && b !~ /\.example$$/
+  if (b ~ /\.(pem|key|p12|pfx)$$/ || b ~ /^id_(rsa|ed25519|ecdsa|dsa)/ || b ~ /\.tfstate/ || b == "cosign.key") secret = 1
+  if (secret && !excluded(f)) { print "CRITICAL: " f " would enter the docker build context"; bad = 1 }
+}
+END { exit bad }
+endef
+export CHECK_DOCKERIGNORE_AWK
+
+check-dockerignore: ## Fail when a secret file at any depth would enter the docker build context
+	@$(EVID_SH) if ! has $(EVIDENCE_DOCKERFILE); then echo "check-dockerignore: no tracked Dockerfile, skipped"; exit 0; fi; \
+	[ -f .dockerignore ] || { echo "HIGH: Dockerfile tracked but .dockerignore missing"; exit 1; }; \
+	git ls-files -co --exclude-standard | awk "$$CHECK_DOCKERIGNORE_AWK" .dockerignore - \
+	  && echo "check-dockerignore: no secret file reaches the build context"
+
+check-exceptions: ## Validate .trivyignore.yaml; reject legacy .trivyignore with entries
+	@if [ -f .trivyignore ] && grep -Eqv '^[[:space:]]*(#|$$)' .trivyignore; then \
+	  echo "HIGH: legacy .trivyignore has entries; migrate them to .trivyignore.yaml"; exit 1; fi
+	@if [ ! -f .trivyignore.yaml ]; then echo "check-exceptions: no .trivyignore.yaml, nothing to check"; exit 0; fi; \
+	[ -n "$(TRIVY_EXCEPTION_MAX_DAYS)" ] || { echo "check-exceptions: TRIVY_EXCEPTION_MAX_DAYS missing in tools/versions.mk"; exit 1; }; \
+	[ -x $(TOOLS)/yq ] && [ -x $(TOOLS)/jq ] || { echo "check-exceptions: $(TOOLS)/yq or jq missing (run make tools)"; exit 1; }; \
+	out=$$($(TOOLS)/yq -o=json '.' .trivyignore.yaml | $(TOOLS)/jq -r --argjson max $(TRIVY_EXCEPTION_MAX_DAYS) '\
+	  ((now | strftime("%Y-%m-%d")) + "T00:00:00Z" | fromdate) as $$today \
+	  | [ .[]? | arrays | .[] ] | .[] | . as $$e | ($$e.id // "<no id>") as $$id \
+	  | ( [ (if ($$e.id | type) != "string" or $$e.id == "" then "missing id" else empty end), \
+	        (if ($$e.statement | type) != "string" or ($$e.statement | test("Justification:[[:space:]]*[^[:space:]]"; "i") | not) then "statement lacks Justification: <text>" else empty end), \
+	        (if ($$e.statement | type) != "string" or ($$e.statement | test("Owner:[[:space:]]*[^[:space:]]"; "i") | not) then "statement lacks Owner: <name>" else empty end), \
+	        (if ($$e.statement | type) != "string" or ($$e.statement | test("https?://[^[:space:]]+") | not) then "statement lacks an upstream link (URL)" else empty end), \
+	        (if ((($$e.paths // []) | length) == 0 and (($$e.purls // []) | length) == 0) then "no scope: add paths or purls" else empty end), \
+	        (if ($$e.expired_at | tostring | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$$") | not) then "expired_at missing or not YYYY-MM-DD" \
+	         else (($$e.expired_at | tostring) + "T00:00:00Z" | fromdate) as $$x \
+	           | (if $$x < $$today then "expired on \($$e.expired_at)" \
+	              elif ($$x - $$today) > ($$max * 86400) then "expired_at \($$e.expired_at) is beyond the \($$max)-day window" else empty end) end) \
+	      ] | map("FAIL " + $$id + ": " + .) | .[] ), \
+	    ( ($$e.statement // "" | tostring | [match("Extended [0-9]{4}-[0-9]{2}-[0-9]{2}:"; "g")] | length) as $$n \
+	      | if $$n >= 3 then "HIGH " + $$id + ": extended " + ($$n | tostring) + " times, review the exception" else empty end )'); \
+	[ -z "$$out" ] || printf '%s\n' "$$out"; \
+	if printf '%s\n' "$$out" | grep -q '^FAIL'; then exit 1; fi; echo "check-exceptions: ok"
+
+check-encrypted: ## Fail when a tracked SOPS or Ansible Vault file is not encrypted
+	@$(EVID_SH) rc=0; found=0; \
+	files=$$(files $(EVIDENCE_SOPS) | grep -Ev '(^|/)\.sops\.yaml$$' || true); \
+	if [ -n "$$files" ]; then found=1; \
+	  [ -x $(TOOLS)/sops ] || { echo "check-encrypted: $(TOOLS)/sops missing (run make tools)"; exit 1; }; \
+	  while IFS= read -r f; do \
+	    if $(CLEAN_ENV) $(TOOLS)/sops filestatus "$$f" 2>/dev/null | grep -Eq '"encrypted":[[:space:]]*true'; then echo "encrypted  $$f"; \
+	    else echo "HIGH: $$f is not SOPS encrypted"; rc=1; fi; \
+	  done <<<"$$files"; \
+	fi; \
+	vaults=$$(files $(EVIDENCE_VAULT)) || exit 1; \
+	if [ -n "$$vaults" ]; then found=1; \
+	  while IFS= read -r f; do \
+	    if [ "$$(head -c 15 "$$f")" = '$$ANSIBLE_VAULT;' ]; then echo "encrypted  $$f"; \
+	    else echo "HIGH: $$f is not Ansible Vault encrypted"; rc=1; fi; \
+	  done <<<"$$vaults"; \
+	fi; \
+	[ $$found = 1 ] || echo "check-encrypted: no encrypted files tracked, skipped"; exit $$rc
+
+# --- Security: four Trivy layers ----------------------------------------------
+test-security: check-exceptions scan-fs scan-config ## Exceptions check + Trivy layers (scan-base + scan-image)
+	@$(EVID_SH) \
+	if has $(EVIDENCE_DOCKERFILE) $(EVIDENCE_COMPOSE); then $(MAKE) --no-print-directory scan-base; fi; \
+	if has $(EVIDENCE_DOCKERFILE); then $(MAKE) --no-print-directory scan-image; fi
+
+scan-fs: ## Layer 1: repo filesystem (lockfile CVEs, secrets)
+	@mkdir -p $(SARIF_DIR)
+	$(CLEAN_ENV) $(TOOLS)/trivy fs --scanners vuln,secret $(GATE_FLAGS) $(VEX_FLAG) $(call SARIF_OUT,scan-fs) .
+
+scan-config: ## Layer 2: Dockerfile, compose and IaC configuration
+	@mkdir -p $(SARIF_DIR)
+	$(CLEAN_ENV) $(TOOLS)/trivy config $(GATE_FLAGS) $(call SARIF_OUT,scan-config) .
+
+define BASE_IMAGES_AWK
+FNR == 1 { delete args; delete stage; from_seen = 0 }
+/^[[:space:]]*ARG[[:space:]]/ && !from_seen { split($$2, kv, "="); if (kv[2] != "") args[kv[1]] = kv[2]; next }
+/^[[:space:]]*FROM[[:space:]]/ {
+  from_seen = 1; i = 2
+  while ($$i ~ /^--/) i++
+  ref = $$i; alias = ""
+  if (toupper($$(i+1)) == "AS") alias = tolower($$(i+2))
+  while (match(ref, /\$$\{?[A-Za-z_][A-Za-z0-9_]*\}?/)) {
+    name = substr(ref, RSTART, RLENGTH); gsub(/[$${}]/, "", name)
+    if (!(name in args)) { print "unresolved ARG " name " in " FILENAME > "/dev/stderr"; bad = 1; exit }
+    ref = substr(ref, 1, RSTART-1) args[name] substr(ref, RSTART+RLENGTH)
+  }
+  if (!(tolower(ref) in stage) && tolower(ref) != "scratch") print ref
+  if (alias != "") stage[alias] = 1
+}
+END { exit bad }
+endef
+export BASE_IMAGES_AWK
+
+scan-base: ## Layer 3: external images in Dockerfile FROM and compose image: keys
+	@$(EVID_SH) mkdir -p $(SARIF_DIR); \
+	dfs=$$(files $(EVIDENCE_DOCKERFILE)) || exit 1; cfs=$$(files $(EVIDENCE_COMPOSE)) || exit 1; \
+	if [ -z "$$dfs$$cfs" ]; then echo "scan-base: no container evidence, skipped"; exit 0; fi; \
+	{ [ -z "$$cfs" ] || [ -x $(TOOLS)/yq ]; } || { echo "FAIL: $(TOOLS)/yq missing (run make tools)"; exit 1; }; \
+	refs=$$( { \
+	  if [ -n "$$dfs" ]; then printf '%s\n' "$$dfs" | xargs awk "$$BASE_IMAGES_AWK" || exit 1; fi; \
+	  if [ -n "$$cfs" ]; then \
+	    while IFS= read -r f; do \
+	      $(TOOLS)/yq '.services[] | select(has("image") and (has("build") | not)) | .image' "$$f" | while IFS= read -r r; do \
+	        r=$$(printf '%s' "$$r" | sed -E 's/\$$\{[A-Za-z_][A-Za-z0-9_]*:?-([^}]*)\}/\1/g'); \
+	        case "$$r" in *'$$'*) echo "unresolved variable in compose image '$$r' ($$f)" >&2; exit 1;; esac; \
+	        printf '%s\n' "$$r"; \
+	      done || exit 1; \
+	    done <<<"$$cfs" || exit 1; \
+	  fi; } | sort -u ); \
+	rc=0; \
+	for ref in $$refs; do \
+	  out=$$(printf '%s' "$$ref" | tr -c 'A-Za-z0-9._-' '_'); \
+	  echo "== scan-base: $$ref"; \
+	  $(CLEAN_ENV) $(TOOLS)/trivy image --image-src remote --scanners vuln $(GATE_FLAGS) $(VEX_FLAG) $(if $(SARIF),--format sarif --output $(SARIF_DIR)/scan-base-$$out.sarif,--format table) "$$ref" || rc=1; \
+	done; exit $$rc
+
+scan-image: ## Layer 4: built image, IMAGE= required (set PLATFORM for one arch)
+	@[ -n "$(IMAGE)" ] || { echo "FAIL: scan-image needs IMAGE=<registry>/<name>@<digest> (or a local tag); there is no default"; exit 1; }
+	@mkdir -p $(SARIF_DIR)
+	$(CLEAN_ENV) $(TOOLS)/trivy image --scanners vuln,secret $(GATE_FLAGS) $(VEX_FLAG) \
+	  $(if $(PLATFORM),--platform $(PLATFORM)) \
+	  $(call SARIF_OUT,scan-image$(if $(PLATFORM),-$(subst /,-,$(PLATFORM)))) $(IMAGE)
+
+# --- Runtime & Stack ----------------------------------------------------------
+build: ## Build local container image (developmi/hardened-wp:local)
 	@if [ ! -f Caddyfile ]; then cp Caddyfile.example Caddyfile; fi
 	docker build --pull -t $(IMAGE_NAME):local .
 
-.PHONY: dev
-dev:
+dev: ## Start stack in background (docker compose up -d)
 	docker compose up -d
 
-.PHONY: down
-down:
-	@printf "$(BLUE)Stopping stack containers...$(RESET)\n"
-	@docker compose down
-	@printf "$(GREEN)✓ Stack stopped.$(RESET)\n"
+down: ## Stop stack containers
+	docker compose down
 
-.PHONY: down-v
-down-v:
-	@printf "\n$(RED)$(BOLD)⚠️ WARNING: Destroying containers and WIPING persistent volumes (db_data and wp_uploads)...$(RESET)\n"
-	@docker compose down -v
-	@printf "$(GREEN)✓ Stack stopped and all data volumes removed.$(RESET)\n\n"
+down-v: ## Stop stack and remove volumes (wipes DB & uploads)
+	docker compose down -v
 
-.PHONY: restart
-restart:
+restart: ## Restart stack containers
 	docker compose restart
 
-.PHONY: logs
-logs:
-	docker compose logs -f
-
-.PHONY: logs-app
-logs-app:
-	docker compose logs -f app
-
-.PHONY: logs-db
-logs-db:
-	docker compose logs -f mariadb
-
-.PHONY: ps
-ps:
+ps: ## List running stack containers
 	docker compose ps
 
-.PHONY: cli
-cli:
-	@printf "\n$(CYAN)$(BOLD)Entering application container as $(GREEN)www-data$(RESET) $(CYAN)(UID 82) in /app...$(RESET)\n"
-	@printf "$(YELLOW)Type 'exit' to return to host shell.$(RESET)\n\n"
-	@docker compose exec app sh
+logs: ## Follow logs from all services
+	docker compose logs -f
 
-.PHONY: wp
-wp:
-	@if [ -z "$(CMD)" ]; then \
-		printf "\n$(YELLOW)$(BOLD)⚠️ No command specified for WP-CLI.$(RESET)\n"; \
-		printf "   Usage:   $(CYAN)make wp CMD=\"<command>\"$(RESET)\n"; \
-		printf "   Example: $(CYAN)make wp CMD=\"core version\"$(RESET)\n"; \
-		printf "   Example: $(CYAN)make wp CMD=\"plugin list\"$(RESET)\n\n"; \
-		exit 1; \
-	fi
-	@docker compose exec app wp $(CMD)
+logs-app: ## Follow application container logs
+	docker compose logs -f app
 
-.PHONY: lint
-lint: tools lint-php lint-composer lint-shell lint-actions lint-docker lint-yaml lint-security
-	@printf "\n$(GREEN)$(BOLD)✓ All 7 quality and security linters passed successfully.$(RESET)\n\n"
+logs-db: ## Follow MariaDB container logs
+	docker compose logs -f mariadb
 
-.PHONY: lint-php
-lint-php:
-	@printf "\n$(CYAN)$(BOLD)==> Checking PHP code style with Laravel Pint...$(RESET)\n"
-	@$(COMPOSER_RUN) vendor/bin/pint --test
+cli: ## Open interactive shell inside application container as www-data
+	docker compose exec app sh
 
-.PHONY: lint-composer
-lint-composer:
-	@printf "\n$(CYAN)$(BOLD)==> Validating composer.json and composer.lock in strict mode...$(RESET)\n"
-	@$(COMPOSER_RUN) composer validate --strict --check-lock --no-check-all
+wp: ## Run WP-CLI command (e.g. make wp CMD="core version")
+	@if [ -z "$(CMD)" ]; then echo "Usage: make wp CMD=\"<command>\""; exit 1; fi
+	docker compose exec app wp $(CMD)
 
-.PHONY: lint-shell
-lint-shell: tools
-	@printf "\n$(CYAN)$(BOLD)==> Linting shell scripts with standalone ShellCheck...$(RESET)\n"
-	@$(TOOLS)/shellcheck -e SC2034,SC2317 scripts/*.sh
-	@printf "$(GREEN)✓ ShellCheck passed.$(RESET)\n"
-
-.PHONY: lint-actions
-lint-actions: tools
-	@printf "\n$(CYAN)$(BOLD)==> Linting GitHub Actions workflows with standalone actionlint...$(RESET)\n"
-	@$(TOOLS)/actionlint
-	@printf "$(GREEN)✓ actionlint passed.$(RESET)\n"
-
-.PHONY: lint-docker
-lint-docker: tools
-	@printf "\n$(CYAN)$(BOLD)==> Linting Dockerfile with standalone hadolint...$(RESET)\n"
-	@$(TOOLS)/hadolint --ignore DL3025 --failure-threshold warning Dockerfile
-	@printf "$(GREEN)✓ hadolint passed.$(RESET)\n"
-
-.PHONY: lint-yaml
-lint-yaml:
-	@printf "\n$(CYAN)$(BOLD)==> Linting YAML files with yamllint...$(RESET)\n"
-	@$(UV) yamllint .
-	@printf "$(GREEN)✓ yamllint passed.$(RESET)\n"
-
-.PHONY: lint-security
-lint-security:
-	@printf "\n$(CYAN)$(BOLD)==> Auditing GitHub Actions security with zizmor...$(RESET)\n"
-	@$(UV) zizmor .
-	@printf "$(GREEN)✓ zizmor passed.$(RESET)\n"
-
-.PHONY: format
-format:
-	@printf "\n$(CYAN)$(BOLD)==> Auto-formatting PHP codebase with Laravel Pint...$(RESET)\n"
-	@$(COMPOSER_RUN) vendor/bin/pint
-	@printf "$(GREEN)✓ Formatting complete.$(RESET)\n\n"
-
-.PHONY: audit
-audit:
-	@printf "\n$(CYAN)$(BOLD)==> Auditing Composer dependencies for vulnerabilities...$(RESET)\n"
-	@$(COMPOSER_RUN) composer audit
-	@printf "$(GREEN)✓ Dependency audit complete.$(RESET)\n\n"
-
-.PHONY: test
-test:
-	@bash scripts/4-test-security.sh
-
-.PHONY: test-security
-test-security: tools
-	@printf "\n$(CYAN)$(BOLD)==> Running standalone Trivy vulnerability scan against $(IMAGE_NAME):local...$(RESET)\n"
-	@if ! docker image inspect $(IMAGE_NAME):local >/dev/null 2>&1; then \
-		printf "$(YELLOW)⚠️ Image $(IMAGE_NAME):local not found. Building first...$(RESET)\n"; \
-		$(MAKE) build; \
-	fi
-	@$(TOOLS)/trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --vex openvex.json $(IMAGE_NAME):local
-	@printf "$(GREEN)✓ Trivy container scan passed (0 HIGH, 0 CRITICAL).$(RESET)\n\n"
-
-.PHONY: check release-ready
-check: release-ready
-release-ready: lint audit build test-security test
-	@printf "\n$(GREEN)$(BOLD)✓ Release readiness verified. All linters, audits, container scans, and runtime security tests passed.$(RESET)\n\n"
-
-.PHONY: backup
-backup:
+backup: ## Run automated database and uploads backup with SHA-256 manifest
 	@bash scripts/3-backup.sh

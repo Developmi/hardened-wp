@@ -8,7 +8,18 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: bedrock_app
+    user: "82:82"
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /data/caddy:size=16m,noexec,nosuid,nodev
+      - /config/caddy:size=16m,noexec,nosuid,nodev
+      - /app/web/app/cache:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     security_opt:
       - "no-new-privileges:true"
     deploy:
@@ -17,6 +28,11 @@ services:
           cpus: "1.5"
           memory: 512M
           pids: 100
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
     environment:
       WP_ENV: ${WP_ENV:-production}
       WP_HOME: ${WP_HOME:-http://localhost:8080}
@@ -44,9 +60,20 @@ services:
   # Database - MariaDB 11.4 (LTS until May 2029)
   # ==========================================
   mariadb:
-    image: mariadb:11.4@sha256:a8992b5e5404d11e03c54a31d0c1bdea3fd116d283aa6d1a627551f29045309b
+    image: docker.io/library/mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
     container_name: bedrock_db
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /run/mysqld:size=16m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     security_opt:
       - "no-new-privileges:true"
     deploy:
@@ -55,6 +82,11 @@ services:
           cpus: "1.5"
           memory: 1024M
           pids: 150
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
     environment:
       MARIADB_DATABASE: ${MARIADB_DATABASE:-wordpress}
       MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?Error: MARIADB_ROOT_PASSWORD is required in .env}"

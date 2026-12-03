@@ -1,8 +1,8 @@
-# Keep dependencies up to date with automated pull requests.
-# Docs: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# .github/dependabot.yml - Developmi standard.
 version: 2
 updates:
-  - package-ecosystem: "composer"
+  # Evidence: .github/workflows/. No dependency-type support: one group.
+  - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -11,7 +11,13 @@ updates:
       default-days: 7
     commit-message:
       prefix: "chore(deps):"
+    groups:
+      actions:
+        update-types:
+          - "minor"
+          - "patch"
 
+  # Evidence: Dockerfile. No groups: each image/digest bump is its own PR.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
@@ -22,7 +28,8 @@ updates:
     commit-message:
       prefix: "chore(deps):"
 
-  - package-ecosystem: "github-actions"
+  # Evidence: docker-compose.yml. No groups: each service image bump is its own PR.
+  - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -31,3 +38,41 @@ updates:
       default-days: 7
     commit-message:
       prefix: "chore(deps):"
+
+  # Evidence: composer.json. dependency-type supported: split core and optional.
+  - package-ecosystem: "composer"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps):"
+    groups:
+      composer-core:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      composer-optional:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Evidence: pyproject.toml + uv.lock.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps):"
+    groups:
+      uv-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"

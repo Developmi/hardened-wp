@@ -2,7 +2,6 @@ name: Test Suite
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -53,31 +52,14 @@ jobs:
           exit 1
 
       - name: Run security tests
-        run: bash scripts/4-test-security.sh
+        run: make test
 
       - name: Run backup test and verify checksums
         run: |
-          bash scripts/3-backup.sh
+          make backup
           LATEST_CHECKSUM="$(find backups -maxdepth 1 -name "backup_*.sha256" | sort | tail -n 1)"
           test -n "$LATEST_CHECKSUM"
           (cd backups && sha256sum -c "$(basename "$LATEST_CHECKSUM")")
-
-      - name: Install Trivy
-        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
-        with:
-          version: v0.76.0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Run Trivy container scan
-        run: |
-          trivy image \
-            --scanners vuln \
-            --severity CRITICAL,HIGH \
-            --ignore-unfixed \
-            --vex openvex.json \
-            --skip-version-check \
-            --exit-code 1 \
-            developmi/hardened-wp:local
 
       - name: Tear down stack
         if: always()
