@@ -213,6 +213,14 @@ vulnerabilities:
       Justification: Upstream mariadb:11.4 official image bundles Go stdlib v1.24.6 helper binary; MariaDB
       runs on isolated internal Docker network without untrusted input. Owner: Miguel Lozano
       (https://avd.aquasec.com/nvd/cve-2026-33814)
+  - id: CVE-2026-33818
+    expired_at: 2027-01-01
+    purls:
+      - pkg:golang/stdlib@v1.24.6
+    statement: >-
+      Justification: Upstream mariadb:11.4 official image bundles Go stdlib v1.24.6 helper binary; MariaDB
+      runs on isolated internal Docker network without untrusted input. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-33818)
   - id: CVE-2026-39820
     expired_at: 2027-01-01
     purls:
