@@ -1,23 +1,19 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="180" alt="Hardened WP Logo Made By Developmi" />
+<img src="docs/assets/logo.png" width="180" alt="Hardened WP logo" />
 
-# Hardened WP - WordPress, Production Ready | Developmi
+# Hardened WP | Developmi
 
-*Hardened, enterprise-grade WordPress distribution built on Roots Bedrock and FrankenPHP in a secure container runtime.*
+*Hardened WordPress distribution built on Roots Bedrock and FrankenPHP for containerized Bare Metal and VPS deployments.*
 
-[![Version](https://img.shields.io/badge/Version-2.0.3-blue?style=for-the-badge)](https://github.com/Developmi/hardened-wp/releases)
-[![PHP 8.3](https://img.shields.io/badge/PHP_8.3-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
-[![FrankenPHP](https://img.shields.io/badge/FrankenPHP-FFD93C?style=for-the-badge&logo=caddy&logoColor=black)](https://frankenphp.dev/)
-[![Bedrock Roots](https://img.shields.io/badge/Bedrock-Roots.io-525DDC?style=for-the-badge)](https://roots.io/bedrock/)
-[![Docker](https://img.shields.io/badge/Docker-READY-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![CI](https://img.shields.io/badge/CI-Passing-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Developmi/hardened-wp/actions)
-[![Supply Chain](https://img.shields.io/badge/Supply_Chain-Cosign_|_CycloneDX-4A90D9?style=for-the-badge)](https://github.com/Developmi/hardened-wp/actions)
+[![Version](https://img.shields.io/github/v/tag/Developmi/hardened-wp?sort=semver&style=for-the-badge&label=Version)](https://github.com/Developmi/hardened-wp/releases)
+[![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
+[![FrankenPHP](https://img.shields.io/badge/FrankenPHP-1.x-FFD93C?style=for-the-badge&logo=caddy&logoColor=black)](https://frankenphp.dev/)
+[![License](https://img.shields.io/github/license/Developmi/hardened-wp?style=for-the-badge)](./LICENSE)
 [![Status](https://img.shields.io/badge/Status-Production_Active-brightgreen?style=for-the-badge)](https://github.com/Developmi/hardened-wp)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](./LICENSE.md)
-![Maintainer](https://img.shields.io/badge/Maintainer-Miguel_Lozano_|_Cloud_&_Infrastructure_Engineer-black?style=for-the-badge)
-
-> Curated by [Miguel Lozano](https://developmi.com) • [GitHub](https://github.com/Miguel-DevOps) • [Container Repository](https://github.com/Developmi/hardened-wp)
+[![CI](https://img.shields.io/github/actions/workflow/status/Developmi/hardened-wp/lint.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Developmi/hardened-wp/actions)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![Supply Chain](https://img.shields.io/badge/Supply_Chain-Cosign_%7C_Trivy-4A90D9?style=for-the-badge)](https://github.com/Developmi/hardened-wp/actions)
 
 </div>
 
@@ -50,19 +46,20 @@
   - [📋 Changelog](#-changelog)
   - [🔒 Security Policy](#-security-policy)
   - [🤝 Contributing](#-contributing)
-  - [📄 License \& Support](#-license--support)
+  - [📄 License](#-license)
+  - [🤝 Contact & support](#-contact--support)
 
 ---
 
 ## 🎯 Overview
 
-**Hardened WP** is an enterprise-grade containerized distribution of [Bedrock](https://roots.io/bedrock/) (the modern, twelve-factor WordPress boilerplate by Roots.io) served by [FrankenPHP](https://frankenphp.dev) (Go + PHP 8.3 with built-in Caddy server).
+**Hardened WP** is a containerized distribution of [Bedrock](https://roots.io/bedrock/) (the modern, twelve-factor WordPress boilerplate by Roots.io) served by [FrankenPHP](https://frankenphp.dev) (Go + PHP 8.3 with built-in Caddy server).
 
 Unlike conventional WordPress Docker setups that expose writeable document roots, embed credentials in code, and run under unconfined root users, Hardened WP enforces strict security defaults:
 - **Clean Separation of Concerns**: WordPress core is isolated in `/app/web/wp/` managed entirely by Composer, keeping VCS repositories clean.
 - **Acorn Integration**: Roots Acorn provides Laravel 11 components, Blade templating, and service container architecture out of the box.
 - **FrankenPHP Performance**: High-concurrency Caddy web server with native worker threads, HTTP/3, and zstd/brotli/gzip compression.
-- **Zero Known Vulnerabilities**: Zero active CVEs across all transitive Composer dependencies.
+- **Automated Vulnerability Gates**: Enforces `composer audit` for PHP dependencies and 4-layer Trivy scanning (`make test-security`) with documented OpenVEX statements (`openvex.json`).
 
 ---
 
@@ -104,7 +101,7 @@ Hardened WP incorporates multi-tier defense-in-depth controls across supply chai
 | **Runtime Identity** | Non-root numeric execution (`USER 82:82`, `www-data:www-data`) | Compliance with Kubernetes Restricted Pod Security Standards. |
 | **Privilege Escalation** | `security_opt: ["no-new-privileges:true"]` on all containers | Prevents `setuid` privilege escalation exploits inside containers. |
 | **cgroups Resource Limits** | Explicit CPU (1.5), Memory (512MB/1024MB), and PIDs limits (100/150) | Eliminates noisy-neighbor risks and mitigates Fork Bomb DoS. |
-| **Vulnerability Status** | **0 CVEs** verified by `composer audit` and continuous Trivy scanning | Remediated all transitive Symfony and Guzzle vulnerability vectors. |
+| **Vulnerability Gates** | Verified by `composer audit` and 4-layer Trivy scanning (`make test-security`, `openvex.json`) | Detects and gates HIGH/CRITICAL vulnerabilities across filesystem, config, base images, and built image. |
 | **Uploads Execution Lock** | Caddy matcher `@disallowUploadPhp` returning `403 Forbidden` | Completely prevents execution of uploaded webshells in `/app/uploads/`. |
 | **Localhost Port Confinement** | Bound strictly to `127.0.0.1:${APP_PORT:-8080}:8080` in Compose | Prevents unintended public exposure on multi-tenant Docker hosts. |
 | **Base Image Immutability** | Multi-stage stages digest-pinned to immutable `@sha256:...` digests | Guarantees deterministic, tamper-proof reproducible container builds. |
@@ -117,12 +114,11 @@ Hardened WP incorporates multi-tier defense-in-depth controls across supply chai
 
 Hardened WP is engineered for capital efficiency and infrastructure sovereignty, enabling a complete cloud exit from proprietary managed container platforms and databases:
 
-| Cost Dimension | Public Cloud (AWS ECS + RDS MariaDB) | Sovereign VPS / Bare Metal (Hardened WP) | Financial Impact |
+| Cost Dimension | Managed Cloud Stack | Sovereign VPS / Bare Metal (Hardened WP) | Operational Impact |
 | :--- | :--- | :--- | :--- |
-| **Runtime Compute** | AWS Fargate (2 vCPU, 4GB RAM) ~$60/mo | Dedicated VPS (4 vCPU, 8GB RAM) ~$12/mo | **80% OpEx Reduction** |
-| **Managed Database** | Amazon RDS MariaDB db.t4g.small ~$35/mo | Co-located MariaDB 11.4 container ($0/mo) | **100% OpEx Reduction** |
-| **Data Egress** | Variable data transfer fees ($0.09/GB) | 20TB–Unlimited included egress | Predictable flat-rate budgeting |
-| **Estimated Monthly** | **~$95–$140 / mo** | **~$12–$20 / mo** | **~75–85% documented savings** |
+| **Runtime Compute** | Metered container orchestration (e.g., AWS Fargate) | Fixed-rate Bare Metal or VPS Docker host | Predictable monthly compute cost |
+| **Database** | Managed DB instance | Co-located MariaDB 11.4 container | Eliminates managed DB service surcharge |
+| **Data Egress** | Metered per-GB egress | Flat-rate or high-allowance VPS bandwidth | Avoids variable traffic billing spikes |
 
 ---
 
@@ -187,12 +183,14 @@ make help
 | | `make lint-shell` | Lint shell scripts with ShellCheck |
 | | `make lint-actions` | Lint GitHub Actions workflows with Actionlint |
 | | `make lint-docker` | Lint Dockerfile with Hadolint |
-| | `make lint-security` | Lint GitHub Actions workflows with Zizmor (`zizmor .`) |
+| | `make lint-yaml` | Lint YAML definitions with `yamllint` (`uv run --locked`) |
+| | `make lint-security` | Lint GitHub Actions workflows with Zizmor |
 | | `make format` | Automatically reformat PHP codebase with Laravel Pint |
 | | `make audit` | Audit Composer dependencies for known CVEs (`composer audit`) |
-| | `make test` | Probe application liveness endpoint (`/healthz`) |
-| | `make test-security` | Scan local image for CRITICAL and HIGH CVEs with Trivy |
-| | `make release-ready` | Run comprehensive release gate (`lint`, `audit`, `build`, `test-security`, `test`) |
+| | `make check` | Pre-push gate (`lint` + `test` + `check-dockerignore`) |
+| | `make test` | Probe application liveness endpoint (`/healthz`) and security rules |
+| | `make test-security` | Run 4-layer Trivy gates (`scan-fs`, `scan-config`, `scan-base`, `scan-image`) |
+| | `make release-ready` | Run full release gate (`doctor`, `check`, `audit`, `test-security`) |
 | **Utilities** | `make cli` | Open interactive shell inside application container |
 | | `make wp CMD="..."` | Execute WP-CLI command (e.g. `make wp CMD="core version"`) |
 | | `make backup` | Execute database + uploads backup with SHA-256 manifest |
@@ -269,7 +267,7 @@ Operational, production, and triage runbooks are maintained under [`docs/`](docs
 
 ## 🗺️ Roadmap
 
-Hardened WP follows a transparent, phased evolution focusing on sovereign infrastructure, security engineering, and enterprise operational resilience:
+Hardened WP follows a transparent, phased evolution focusing on sovereign infrastructure, security engineering, and operational resilience:
 
 ### 🟢 Phase 1: Hardening & Supply Chain Trust (v2.0.x — Current)
 - [x] **Rootless Runtime**: FrankenPHP container executed under numeric non-root UID/GID `82:82` (`www-data:www-data`).
@@ -278,7 +276,7 @@ Hardened WP follows a transparent, phased evolution focusing on sovereign infras
 - [x] **CycloneDX SBOM & OpenVEX**: Automated SBOM generation and OpenVEX justifications (`openvex.json`) for unpatchable upstream dependencies.
 - [x] **CI/CD Hardening**: Top-level read-only permissions, 100% 40-character commit SHA action pinning, and runner pinning to `ubuntu-24.04`.
 - [x] **Release Readiness Gate**: Deterministic local and CI preflight verification target (`make release-ready`).
-- [x] **FinOps Documentation**: Documented ~75–85% cost reduction metrics over hyperscaler managed container stacks.
+- [x] **FinOps Architecture**: Cloud-exit container and co-located MariaDB 11.4 architecture for predictable Bare Metal / VPS hosting.
 
 ### 🟡 Phase 2: Distributed Media & Caching (v2.1.0 — In Progress)
 - [ ] **S3 Object Storage Driver**: Native integration with MinIO, Cloudflare R2, and AWS S3 for stateless media offloading.
@@ -317,15 +315,17 @@ Contributions are welcome! Please review [CONTRIBUTING.md](./CONTRIBUTING.md) an
 
 ---
 
-## 📄 License & Support
+## 📄 License
 
-Copyright © 2026 Miguel Lozano | Developmi. All rights reserved.
+Copyright © 2026 Miguel Lozano | Developmi. Licensed under the [MIT License](./LICENSE).
 
-Licensed under the [MIT License](./LICENSE.md).
+---
+
+## 🤝 Contact & support
 
 **Maintained by:** Miguel Lozano | Developmi
-- **Role:** Cloud & Infrastructure Engineer | FinOps & Bare Metal Specialist | AI Sovereignty Strategist under NIST/DORA Standards
-- **Philosophy:** *Security is not a feature; it is the baseline.*
+
+- **Role:** Infrastructure & DevSecOps Consultant
 - **Website:** [developmi.com](https://developmi.com)
-- **GitHub:** [Miguel-DevOps](https://github.com/Miguel-DevOps)
+- **GitHub:** [Miguel Lozano](https://github.com/Miguel-DevOps)
 - **LinkedIn:** [Miguel Lozano](https://www.linkedin.com/in/miguel-dev-ops)

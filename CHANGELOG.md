@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] - 2026-12-02
+
+### Security
+
+- **Symfony Transitive Advisory Remediation**: Upgraded `symfony/http-kernel` to `v7.4.25` and `symfony/routing` to `v7.4.24` in `composer.lock`, resolving `CVE-2026-133743`, `CVE-2026-133746`, and `CVE-2026-133754` with 0 active advisories (`composer audit`).
+- **Container & Alpine Runtime Hardening**:
+  - Upgraded `busybox`, `openssl`, `libcrypto3`, `libssl3`, `curl`, and `libxml2` in `Dockerfile`, clearing all 15 HIGH Alpine CVEs in the built image (`make scan-image`).
+  - Hardened both `app` and `mariadb` services in `docker-compose.yml` uniformly with `read_only: true`, `tmpfs` (`noexec,nosuid,nodev`), `cap_drop: [ALL]` with minimal required `cap_add`, explicit `user: "82:82"`, bounded `json-file` logging, and explicit `docker.io/library/mariadb:11.4` digest reference.
+  - Updated `.dockerignore` with `**/` prefixes to prevent nested secrets or caches from entering the Docker build context.
+
+### Changed
+
+- **Base Image Digest Bumps**: Updated multi-arch digests for `composer:2.10`, `dunglas/frankenphp:1-php8.3-alpine`, `wordpress:cli-php8.3`, and `mariadb:11.4`; removed legacy `.trivyignore`.
+- **Canonical Toolchain & Makefile Alignment**: Aligned `tools/versions.mk`, `tools/install.sh`, and `Makefile` with the Developmi Make toolchain contract (`cosign`, `syft`, `rekor-cli`, `vexctl`, `jq`, `yq`, `go-ftw`, `uv`, `check-dockerignore`, `check-exceptions`, `scan-fs`, `scan-config`, `scan-base`, `scan-image`, `tools-outdated`; removed `--ignore-unfixed`).
+- **CI/CD & Dependabot Alignment**:
+  - Replaced `docker-build-scan-sign.yml` with `build.yml` enforcing digest-only push, `make scan-image` on the pushed `@<digest>` before signing/tagging, `tools/bin/syft` CycloneDX SBOM, `tools/bin/cosign` sign/attest/verify, and push-only SARIF upload.
+  - Updated `lint.yml` and `test.yml` to invoke `make lint` and `make test` directly.
+  - Added `uv`, `docker-compose`, and dependency groups to `.github/dependabot.yml`.
+- **Python Dev Tooling**: Updated `ruff` to `0.17.6` and `zizmor` to `1.33.1` in `pyproject.toml` and `uv.lock`.
+- **Documentation & Repository Hygiene**: Updated `README.md` with dynamic `shields.io` badges, MIT license links (`./LICENSE`), verifiable security/FinOps descriptions, and standardized Contact section; aligned `.gitignore` with the master standard.
+
 ## [2.0.3] - 2026-11-24
 
 ### Added
@@ -92,7 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Operational Automation Scripts**: Initial developer and operational workflows (`scripts/1-setup-dev.sh`, `scripts/2-build-prod.sh`, `scripts/3-backup.sh`).
 - **Initial Repository Structure**: Workspace foundation established in personal repository (`miguel-devops/bedrock-ship`).
 
-[Unreleased]: https://github.com/Developmi/hardened-wp/compare/v2.0.3...HEAD
+[Unreleased]: https://github.com/Developmi/hardened-wp/compare/v2.0.4...HEAD
+[2.0.4]: https://github.com/Developmi/hardened-wp/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/Developmi/hardened-wp/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/Developmi/hardened-wp/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/Developmi/hardened-wp/compare/v2.0.0...v2.0.1
