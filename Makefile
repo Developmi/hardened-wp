@@ -140,6 +140,9 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 lint: lint-php lint-composer lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore ## Run all linters
 
 lint-php: ## Check PHP code style with Laravel Pint
+	@if [ ! -x vendor/bin/pint ]; then \
+		$(COMPOSER_RUN) composer install --prefer-dist --no-progress --no-interaction --no-scripts; \
+	fi
 	@$(COMPOSER_RUN) vendor/bin/pint --test
 
 lint-composer: ## Validate composer.json and composer.lock in strict mode
