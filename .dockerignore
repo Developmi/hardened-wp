@@ -1,54 +1,84 @@
+###############################################################################
+# MASTER .DOCKERIGNORE — HERMETIC CONTAINER BUILD CONTEXT
+###############################################################################
+
 # Version Control & CI/CD
 .git
+**/.git
 .gitignore
 .gitattributes
 .github
 
-# Environment (keep .env.example as template)
-.env
-.env.*
-!.env.example
+# Secrets, Environment & Credentials (CRITICAL, any depth)
+**/.env
+**/.envrc
+**/.env.*
+**/*.env
+!**/.env.example
+!**/*.env.example
+**/*.pem
+**/*.key
+**/*.pub
+**/id_rsa*
+**/id_ed25519*
+**/id_ecdsa*
+**/id_dsa*
+**/*.crt
+**/*.cer
+**/*.p12
+**/*.pfx
+**/cosign.key
+**/*.attestation
+**/sbom.*.json
+**/*.sops.*
+**/age/keys.txt
+**/*.vault
+**/vault.yml
+**/vault.yaml
+**/secrets.yml
+**/*.tfstate*
+**/*.tfvars
+**/*.tfvars.json
+**/.terraform
 
-# Docker / Compose
-docker-compose*.yml
-Dockerfile*
-
-# Scripts and Dev Tools - not needed at runtime
-scripts/
+# Local Development Tooling & Binaries
+**/tools/bin
 tools/
-.venv/
-.uv/
-__pycache__/
-*.py[cod]
-*.pyd
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
+.tools/
+scripts/
 pyproject.toml
 uv.lock
 .yamllint*
 
-# Docs
-*.md
-LICENSE.md
-docs/
+# Python Virtual Environments & Caches
+**/.venv
+**/.uv
+**/__pycache__
+**/*.py[cod]
+**/*.pyd
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.hypothesis
+**/.tox
+**/.nox
+**/.coverage
+**/.coverage.*
+**/htmlcov
+**/.ipynb_checkpoints
+**/*.egg-info
+**/dist
+**/build
 
-# Logs and OS
-*.log
-.DS_Store
-
-# Composer dependencies - installed fresh in Stage 1
+# Node & Composer / WordPress Build & Runtime Artifacts
+**/node_modules
+**/.pnpm
+**/.pnpm-store
 vendor/
-
-# WordPress core - installed by Composer
 web/wp/
-
-# WordPress content - installed by Composer, built fresh in Stage 1
 web/app/themes/
 web/app/plugins/
 web/app/mu-plugins/
-
-# Runtime state - must be volumes at deploy time
 web/app/uploads/
 web/app/cache/
 web/app/languages/
@@ -56,50 +86,53 @@ web/app/upgrade/
 web/app/wflogs/
 web/app/ai1wm-backups/
 
-# Dev tools
+# Documentation & Tests
+docs
+tests
+test/
+*.md
+LICENSE
+README.md
+pint.json
 .php-cs-fixer.php
 phpcs.xml
-pint.json
 
-# Tests
-tests/
-test/
-
-# IDE
-.idea/
-.vscode/
-
-# Secrets / keys / certs
-*.pem
-*.key
-*.crt
-*.p12
-*.pfx
-*.kubeconfig
-id_rsa
-id_ed25519
-.ssh/
-.envrc
+# Build & Compose Definitions
+Dockerfile*
+docker-compose*.yml
 
 # Backups
 backups/
-*.sql
-*.sql.gz
-*.dump
+**/*.sql
+**/*.sql.gz
+**/*.dump
 
-# Supply chain security (generated - never in image)
-cosign.key
-*.attestation
-sbom.*.json
+# IDEs & OS Metadata
+.idea/
+.vscode/
+**/.DS_Store
+**/Thumbs.db
+**/*~
+**/*.swp
+
+# Logs & Temporary Files
+**/*.log
+**/logs
+**/tmp
+**/temp
+**/*.bak
+**/*.tmp
 
 # AI Tooling & Task Tracking Metadata
 odd/
+.codegraph/
 .engram/
-openspec/
-sdd/
-rdd/
-atl/
+.atl/
 .agent/
 .claude/
 .gemini/
-.codegraph/
+openspec/
+audit/
+sdd/
+rdd/
+atl/
