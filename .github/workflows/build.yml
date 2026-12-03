@@ -303,28 +303,28 @@ jobs:
 
       - name: Upload scan-fs SARIF
         if: always() && hashFiles('sarif-scan/scan-fs.sarif') != ''
-        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        uses: github/codeql-action/upload-sarif@59eef11129f86847cb3154fdca26c7105232bcce # v4
         with:
           sarif_file: sarif-scan/scan-fs.sarif
           category: trivy-scan-fs
 
       - name: Upload scan-config SARIF
         if: always() && hashFiles('sarif-scan/scan-config.sarif') != ''
-        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        uses: github/codeql-action/upload-sarif@59eef11129f86847cb3154fdca26c7105232bcce # v4
         with:
           sarif_file: sarif-scan/scan-config.sarif
           category: trivy-scan-config
 
       - name: Upload scan-image amd64 SARIF
         if: always() && hashFiles('sarif-publish/scan-image-linux-amd64.sarif') != ''
-        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        uses: github/codeql-action/upload-sarif@59eef11129f86847cb3154fdca26c7105232bcce # v4
         with:
           sarif_file: sarif-publish/scan-image-linux-amd64.sarif
           category: trivy-scan-image-linux-amd64
 
       - name: Upload scan-image arm64 SARIF
         if: always() && hashFiles('sarif-publish/scan-image-linux-arm64.sarif') != ''
-        uses: github/codeql-action/upload-sarif@0911ee96d2d6c8def97122c36c5cadd93829a4b4 # v4
+        uses: github/codeql-action/upload-sarif@59eef11129f86847cb3154fdca26c7105232bcce # v4
         with:
           sarif_file: sarif-publish/scan-image-linux-arm64.sarif
           category: trivy-scan-image-linux-arm64
