@@ -1,7 +1,7 @@
 # ==========================================
 # Stage 1: PHP Dependencies (Composer)
 # ==========================================
-FROM composer:2.10@sha256:2cf275428757e5435a667bfc0d038b14520ca02be2b1b70d44a05c8c19e2de48 AS php-builder
+FROM composer:2.11@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 AS php-builder
 WORKDIR /app
 
 COPY composer.json composer.lock ./
