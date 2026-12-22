@@ -1,6 +1,6 @@
 # Disaster Recovery Runbook
 
-This runbook defines the exact operational procedure for restoring **Bedrock Ship** state (both relational database and user media uploads) from cold backup archives with cryptographic SHA-256 integrity validation.
+This runbook defines the exact operational procedure for restoring **Hardened WP** state (both relational database and user media uploads) from cold backup archives with cryptographic SHA-256 integrity validation.
 
 ---
 
