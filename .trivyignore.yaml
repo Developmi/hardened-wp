@@ -396,3 +396,111 @@ vulnerabilities:
       Justification: Upstream mariadb:11.4 official image bundles Go stdlib v1.24.6 helper binary; MariaDB
       runs on isolated internal Docker network without untrusted input. Owner: Miguel Lozano
       (https://avd.aquasec.com/nvd/cve-2026-97031)
+  - id: CVE-2026-119373
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/sqlite-libs@3.53.4-r0
+    statement: >-
+      Justification: Builder-only stage (composer:2.10); never shipped in runtime image and no
+      Composer network/untrusted input executes during docker build. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-119373)
+  - id: CVE-2026-119374
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/sqlite-libs@3.53.4-r0
+    statement: >-
+      Justification: Builder-only stage (composer:2.10); never shipped in runtime image and no
+      Composer network/untrusted input executes during docker build. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-119374)
+  - id: CVE-2026-119379
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/sqlite-libs@3.53.4-r0
+    statement: >-
+      Justification: Builder-only stage (composer:2.10); never shipped in runtime image and no
+      Composer network/untrusted input executes during docker build. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-119379)
+  - id: CVE-2026-119586
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/sqlite-libs@3.53.4-r0
+    statement: >-
+      Justification: Builder-only stage (composer:2.10); never shipped in runtime image and no
+      Composer network/untrusted input executes during docker build. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-119586)
+  - id: CVE-2026-124747
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r31
+      - pkg:apk/alpine/busybox@1.37.0-r31
+      - pkg:apk/alpine/ssl_client@1.37.0-r31
+    statement: >-
+      Justification: Builder-only stage (composer:2.10); never shipped in runtime image and no
+      Composer network/untrusted input executes during docker build. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-124747)
+  - id: CVE-2026-124747
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/busybox-binsh@1.38.0-r9
+      - pkg:apk/alpine/busybox@1.38.0-r9
+      - pkg:apk/alpine/ssl_client@1.38.0-r9
+    statement: >-
+      Justification: Fixed in the runtime image: Dockerfile Stage 2 runs apk upgrade for this
+      package and make scan-image passes with 0 findings. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-124747)
+  - id: CVE-2026-150246
+    expired_at: 2027-01-21
+    purls:
+      - pkg:deb/ubuntu/login@4.13+dfsg1-4ubuntu3.2
+      - pkg:deb/ubuntu/passwd@4.13+dfsg1-4ubuntu3.2
+    statement: >-
+      Justification: Upstream mariadb:11.4 official image bundles this component; MariaDB runs on an
+      isolated internal Docker network without untrusted input and no interactive local users.
+      Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-150246)
+  - id: CVE-2026-38754
+    expired_at: 2027-01-21
+    purls:
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r31
+      - pkg:apk/alpine/busybox@1.37.0-r31
+      - pkg:apk/alpine/ssl_client@1.37.0-r31
+    statement: >-
+      Justification: Builder-only stage (composer:2.10); never shipped in runtime image and no
+      Composer network/untrusted input executes during docker build. Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-38754)
+  - id: CVE-2026-97044
+    expired_at: 2027-01-21
+    purls:
+      - pkg:golang/stdlib@v1.24.6
+    statement: >-
+      Justification: Upstream mariadb:11.4 official image bundles this component; MariaDB runs on an
+      isolated internal Docker network without untrusted input and no interactive local users.
+      Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-97044)
+  - id: CVE-2026-97048
+    expired_at: 2027-01-21
+    purls:
+      - pkg:golang/stdlib@v1.24.6
+    statement: >-
+      Justification: Upstream mariadb:11.4 official image bundles this component; MariaDB runs on an
+      isolated internal Docker network without untrusted input and no interactive local users.
+      Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-97048)
+  - id: CVE-2026-97049
+    expired_at: 2027-01-21
+    purls:
+      - pkg:golang/stdlib@v1.24.6
+    statement: >-
+      Justification: Upstream mariadb:11.4 official image bundles this component; MariaDB runs on an
+      isolated internal Docker network without untrusted input and no interactive local users.
+      Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-97049)
+  - id: CVE-2026-97053
+    expired_at: 2027-01-21
+    purls:
+      - pkg:golang/stdlib@v1.24.6
+    statement: >-
+      Justification: Upstream mariadb:11.4 official image bundles this component; MariaDB runs on an
+      isolated internal Docker network without untrusted input and no interactive local users.
+      Owner: Miguel Lozano
+      (https://avd.aquasec.com/nvd/cve-2026-97053)
