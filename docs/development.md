@@ -1,9 +1,9 @@
-# Hardened WP (Developmi)
+# Development guide
 
 ## Stack
 - **Type**: Production-ready WordPress containerized distribution (Roots Bedrock + FrankenPHP + MariaDB)
 - **Base image (runtime)**: `dunglas/frankenphp:1-php8.3-alpine` (digest-pinned to `@sha256:...`)
-- **Base image (builder)**: `composer:2.8` (digest-pinned to `@sha256:...`)
+- **Base image (builder)**: `composer:2.10` (digest-pinned to `@sha256:...`)
 - **PHP CLI image**: `wordpress:cli-php8.3` (digest-pinned to `@sha256:...`)
 - **Web Server / Application Server**: FrankenPHP (Caddy v2 with native CGO PHP 8.3 worker/server mode)
 - **Framework & Boilerplate**: Roots Bedrock (Twelve-Factor WordPress) + Roots Acorn 6.x (Laravel service container & Blade template layer)
@@ -21,11 +21,11 @@
 - **Wipe volumes & stop**: `make down-v` (`docker compose down -v`)
 - **Logs**: `make logs` | `make logs-app` | `make logs-db`
 - **Shell / WP-CLI**: `make cli` | `make wp CMD="core version"`
-- **Lint all**: `make lint` (7 linters: Pint, Composer, ShellCheck, actionlint, hadolint, yamllint, zizmor)
+- **Lint all**: `make lint` (Pint, Composer validate, actionlint, zizmor, ShellCheck, hadolint, yamllint)
 - **Format PHP**: `make format` (Laravel Pint)
 - **Dependency audit**: `make audit` (`composer audit`)
 - **Security test suite**: `make test` (`scripts/4-test-security.sh`, intelligent lifecycle)
-- **Trivy scan**: `make test-security` (standalone Trivy container scan)
+- **Trivy scan**: `make test-security` (Trivy filesystem, configuration, base-image and built-image layers)
 - **Automated Backup**: `make backup` (`scripts/3-backup.sh`)
 
 ## Configuration & Architecture Rules
@@ -56,11 +56,10 @@
   - Multi-arch CI builds with Cosign keyless OIDC signing and CycloneDX SBOM generation.
 
 ## CI/CD Workflows
-- **`docker-build-scan-sign.yml`**: Gated by Trivy CRITICAL/HIGH scan. Builds amd64/arm64 images, signs with Cosign, generates SBOM, and publishes to `ghcr.io/developmi/hardened-wp` on `v*` tags.
+- **`build.yml`**: Gated by Trivy CRITICAL/HIGH scan. Builds amd64/arm64 images, signs with Cosign, generates SBOM, and publishes to `ghcr.io/developmi/hardened-wp` on `v*` tags.
 - **`lint.yml`**: Validates Composer, ShellCheck, actionlint, hadolint, and zizmor on every PR and push.
 - **`test.yml`**: Boots ephemeral Compose stack, validates `/healthz`, executes security test suite and backup checksum integrity.
 
 ## Conventions
-- **Commit Style**: Conventional Commits only (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `ci:`). Never add AI attribution or "Co-Authored-By" tags.
+- **Commit Style**: Conventional Commits only (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `ci:`).
 - **Branch Naming**: `feat/description`, `fix/issue-description`, `docs/description`, `chore/description`.
-- **AI & Workflow Artifacts**: All AI session logs, memory, and orchestration artifacts (`.engram/`, `openspec/`, `sdd/`, `odd/`, `rdd/`, `atl/`, `.agent/`, `.claude/`, `.gemini/`) are strictly excluded via `.gitignore`.

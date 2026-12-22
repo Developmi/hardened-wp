@@ -1,6 +1,6 @@
 # Incident Response Runbook
 
-This runbook defines operational triage procedures, containment workflows, and remediation playbooks for production incidents affecting **Bedrock Ship** deployments.
+This runbook defines operational triage procedures, containment workflows, and remediation playbooks for production incidents affecting **Hardened WP** deployments.
 
 ---
 

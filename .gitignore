@@ -7,6 +7,7 @@
 
 # Composer (PHP)
 vendor/
+node_modules/
 web/wp/
 
 # WordPress content - installed by Composer, never commit

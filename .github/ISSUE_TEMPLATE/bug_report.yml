@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with Bedrock Ship, configuration, or runtime behavior
+description: Report a problem with Hardened WP, configuration, or runtime behavior
 labels: [bug]
 body:
   - type: markdown
