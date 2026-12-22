@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.6] - 2026-12-22
+
+### Security
+
+- **Composer Advisory Remediation (`composer.lock`)**: Upgraded `symfony/*` to `v7.4.27`, `guzzlehttp/guzzle` to `8.8.1`, `guzzlehttp/psr7` to `3.7.0` and `composer/installers` to `v2.4.0`, resolving all 26 open advisories (`composer audit` reports none).
+- **Container Runtime Hardening**: Added `sqlite-libs` to the Stage 2 `apk upgrade` and refreshed the `dunglas/frankenphp:1-php8.3-alpine` and `mariadb:11.4` digests. The built image passes `make scan-image` with no findings; the FrankenPHP base moves from Alpine 3.24 to 3.25.
+- **Dated Trivy Exceptions (`.trivyignore.yaml`)**: Twelve new entries for the remaining base-image findings (builder-only `composer:2.10` packages, the MariaDB `gosu` helper and `shadow-utils`, `busybox` fixed by `apk upgrade`), each with owner, justification, upstream link and a 2027-01-21 expiry.
+
+### Changed
+
+- **Dependency Automation**: Removed `.github/renovate.json`; Dependabot is the only dependency bot.
+- **Documentation**: Moved `AGENT.md` to `docs/development.md` and corrected the builder image, workflow name and lint list; replaced the old project name in the runbooks and issue templates.
+- **`.gitignore`**: Added `node_modules/`.
+
 ## [2.0.5] - 2026-12-03
 
 ### Changed
@@ -121,7 +135,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Operational Automation Scripts**: Initial developer and operational workflows (`scripts/1-setup-dev.sh`, `scripts/2-build-prod.sh`, `scripts/3-backup.sh`).
 - **Initial Repository Structure**: Workspace foundation established in personal repository (`miguel-devops/bedrock-ship`).
 
-[Unreleased]: https://github.com/Developmi/hardened-wp/compare/v2.0.5...HEAD
+[Unreleased]: https://github.com/Developmi/hardened-wp/compare/v2.0.6...HEAD
+[2.0.6]: https://github.com/Developmi/hardened-wp/compare/v2.0.5...v2.0.6
 [2.0.5]: https://github.com/Developmi/hardened-wp/compare/v2.0.4...v2.0.5
 [2.0.4]: https://github.com/Developmi/hardened-wp/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/Developmi/hardened-wp/compare/v2.0.2...v2.0.3
