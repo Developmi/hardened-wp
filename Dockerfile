@@ -19,10 +19,10 @@ RUN composer dump-autoload --optimize --classmap-authoritative --no-dev
 # ==========================================
 # Stage 2: Production Image (FrankenPHP)
 # ==========================================
-FROM dunglas/frankenphp:1-php8.3-alpine@sha256:9da795f599861c7d3ca4fdb265b64b0d051b2de9cacd6387f256ec589654f839
+FROM dunglas/frankenphp:1-php8.3-alpine@sha256:1cb7a8e93cde46994db23661eb346035e6c90be45d4718c50e031299b601a1eb
 
 # System security updates & PHP extensions required by WordPress + Bedrock + Acorn
-RUN apk upgrade --no-cache busybox busybox-binsh ssl_client openssl libcrypto3 libssl3 curl libcurl libxml2 \
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs openssl libcrypto3 libssl3 curl libcurl libxml2 \
  && install-php-extensions \
     mysqli \
     pdo_mysql \
